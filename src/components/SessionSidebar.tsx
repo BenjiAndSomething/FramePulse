@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronUp, Download, Plus, Trash2, Upload } from 'lucide-react';
+import { ChevronDown, ChevronUp, Download, Plus, Terminal, Trash2, Upload } from 'lucide-react';
 import type { GameSession } from '../types/telemetry';
 import { formatDuration } from '../utils/metrics';
 
@@ -11,6 +11,7 @@ interface SessionSidebarProps {
   onExportCsv: (session: GameSession) => void;
   onOpenImport: () => void;
   onStartLive: () => void;
+  onOpenLocalAgent: () => void;
   isRecording: boolean;
 }
 
@@ -30,6 +31,7 @@ export const SessionSidebar: React.FC<SessionSidebarProps> = ({
   onExportCsv,
   onOpenImport,
   onStartLive,
+  onOpenLocalAgent,
   isRecording,
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -170,6 +172,33 @@ export const SessionSidebar: React.FC<SessionSidebarProps> = ({
             );
           })
         )}
+      </div>
+
+      <div className="border-t border-slate-800/80 bg-[#07090E]/70 p-4 space-y-2.5">
+        <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
+          <Terminal className="h-3.5 w-3.5 text-cyan-400 shrink-0" aria-hidden="true" />
+          <span>Agente PC (.exe / Python)</span>
+        </div>
+        <p className="text-[11px] leading-snug text-slate-400">
+          Registra gli FPS in background mentre giochi e salva i log automaticamente.
+        </p>
+        <div className="flex flex-col gap-1.5">
+          <a
+            href="/FramePulse_Setup.bat"
+            download="FramePulse_Setup.bat"
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-cyan-500/15 border border-cyan-500/40 px-3 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/25 transition-colors whitespace-nowrap"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Scarica FramePulse_Setup.bat</span>
+          </a>
+          <button
+            type="button"
+            onClick={onOpenLocalAgent}
+            className="text-[11px] text-slate-400 hover:text-slate-200 text-center py-0.5 transition-colors"
+          >
+            Apri istruzioni e connessione live
+          </button>
+        </div>
       </div>
     </aside>
   );

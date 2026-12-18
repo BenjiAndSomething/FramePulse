@@ -198,7 +198,7 @@ export default function App() {
           }
         } catch {
           setCaptureError(
-            `Agente locale non raggiungibile su ${cleanUrl}. Scarica e avvia install_framepulse.bat (o framepulse_agent.py) sul tuo PC prima di connetterti.`
+            `Agente locale non raggiungibile su ${cleanUrl}. Scarica e avvia FramePulse_Setup.bat (o framepulse_agent.py) sul tuo PC prima di connetterti.`
           );
           return;
         }
@@ -561,6 +561,10 @@ export default function App() {
             onExportCsv={handleExportCsv}
             onOpenImport={() => setIsImportOpen(true)}
             onStartLive={() => {
+              setActiveView('capture');
+            }}
+            onOpenLocalAgent={() => {
+              setCaptureMode('local-agent');
               setActiveView('capture');
             }}
             isRecording={isRecording}

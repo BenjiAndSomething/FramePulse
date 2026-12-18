@@ -397,17 +397,29 @@ if __name__ == "__main__":
 `;
 }
 
+function encodeUtf8ToBase64(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
 export function getBatchInstallerScript(): string {
-  return `@echo off
+  const b64 = encodeUtf8ToBase64(getPythonAgentScript());
+  const chunked = b64.match(/.{1,76}/g)?.join('\r\n') ?? b64;
+
+  const header = `@echo off
 setlocal enabledelayedexpansion
-title FramePulse - Installazione Agente FPS in Background
+title FramePulse - Installer Unico Agente FPS in Background
 
 set "INSTALL_DIR=%LOCALAPPDATA%\\FramePulse"
 set "LOG_DIR=%USERPROFILE%\\FramePulse\\logs"
 set "STARTUP_DIR=%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Startup"
 
 echo ============================================================
-echo   FramePulse - Installazione Agente Autonomo (.exe / Python)
+echo   FramePulse - Installer Unico Autonomo (.exe / Python)
 echo ============================================================
 echo.
 
@@ -417,9 +429,13 @@ if not exist "%LOG_DIR%" mkdir "%LOG_DIR%"
 if exist "%~dp0framepulse_agent.py" (
     copy /Y "%~dp0framepulse_agent.py" "%INSTALL_DIR%\\framepulse_agent.py" >nul
 ) else (
-    echo [ERRORE] Metti "framepulse_agent.py" nella stessa cartella di questo installer.
-    pause
-    exit /b 1
+    echo [INFO] Estrazione automatica di framepulse_agent.py...
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "$lines = Get-Content -LiteralPath '%~f0'; $idx = [Array]::LastIndexOf($lines, '::===FRAMEPULSE_PAYLOAD==='); if ($idx -lt 0) { throw 'Payload non trovato' }; $b64 = ($lines[($idx+1)..($lines.Length-1)] -join ''); [IO.File]::WriteAllBytes('%INSTALL_DIR%\\framepulse_agent.py', [Convert]::FromBase64String($b64))"
+    if errorlevel 1 (
+        echo [ERRORE] Estrazione di framepulse_agent.py non riuscita.
+        pause
+        exit /b 1
+    )
 )
 
 where python >nul 2>&1
@@ -476,7 +492,11 @@ echo   - Endpoint live:   http://127.0.0.1:${LOCAL_AGENT_PORT}
 echo   - Per fermarlo:    esegui %INSTALL_DIR%\\Ferma_Agente.bat
 echo ============================================================
 pause
+exit /b 0
+::===FRAMEPULSE_PAYLOAD===
 `;
+
+  return header + chunked + '\r\n';
 }
 
 export function getPowerShellInstallerScript(): string {

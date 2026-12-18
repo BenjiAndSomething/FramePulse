@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Copy, Download, Terminal } from 'lucide-react';
 import {
-  downloadTextFile,
   getBatchInstallerScript,
   getPowerShellInstallerScript,
   getPythonAgentScript,
@@ -32,7 +31,7 @@ export const LocalAgentPanel: React.FC<LocalAgentPanelProps> = ({
 
   const activeFileName =
     activeTab === 'bat'
-      ? 'install_framepulse.bat'
+      ? 'FramePulse_Setup.bat'
       : activeTab === 'ps1'
       ? 'install_framepulse.ps1'
       : 'framepulse_agent.py';
@@ -45,16 +44,6 @@ export const LocalAgentPanel: React.FC<LocalAgentPanelProps> = ({
     } catch {
       // Fallback ignored
     }
-  };
-
-  const handleDownloadAll = () => {
-    downloadTextFile('framepulse_agent.py', getPythonAgentScript());
-    window.setTimeout(() => {
-      downloadTextFile('install_framepulse.bat', getBatchInstallerScript());
-    }, 150);
-    window.setTimeout(() => {
-      downloadTextFile('install_framepulse.ps1', getPowerShellInstallerScript());
-    }, 300);
   };
 
   return (
@@ -73,53 +62,44 @@ export const LocalAgentPanel: React.FC<LocalAgentPanelProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleDownloadAll}
+          <a
+            href="/FramePulse_Setup.bat"
+            download="FramePulse_Setup.bat"
             className="inline-flex items-center gap-1.5 rounded-md bg-cyan-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400 whitespace-nowrap transition-colors"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Scarica Pacchetto Completo (3 file)</span>
-          </button>
+            <span>Scarica Installer Unico (.bat)</span>
+          </a>
         </div>
       </div>
 
       {/* Download individual files + Endpoint config */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() =>
-              downloadTextFile('install_framepulse.bat', getBatchInstallerScript())
-            }
+          <a
+            href="/FramePulse_Setup.bat"
+            download="FramePulse_Setup.bat"
             className="inline-flex items-center gap-1.5 rounded border border-slate-700 bg-[#0F141E] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-500/50 hover:text-cyan-300 whitespace-nowrap"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>install_framepulse.bat</span>
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              downloadTextFile(
-                'install_framepulse.ps1',
-                getPowerShellInstallerScript()
-              )
-            }
+            <span>FramePulse_Setup.bat</span>
+          </a>
+          <a
+            href="/install_framepulse.ps1"
+            download="install_framepulse.ps1"
             className="inline-flex items-center gap-1.5 rounded border border-slate-700 bg-[#0F141E] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-500/50 hover:text-cyan-300 whitespace-nowrap"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             <span>install_framepulse.ps1</span>
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              downloadTextFile('framepulse_agent.py', getPythonAgentScript())
-            }
+          </a>
+          <a
+            href="/framepulse_agent.py"
+            download="framepulse_agent.py"
             className="inline-flex items-center gap-1.5 rounded border border-slate-700 bg-[#0F141E] px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-500/50 hover:text-cyan-300 whitespace-nowrap"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             <span>framepulse_agent.py</span>
-          </button>
+          </a>
         </div>
 
         <div className="flex items-center gap-2">
@@ -143,15 +123,15 @@ export const LocalAgentPanel: React.FC<LocalAgentPanelProps> = ({
       {/* Quick setup instructions */}
       <ol className="grid grid-cols-1 gap-2 text-xs text-slate-300 md:grid-cols-3">
         <li className="rounded border border-slate-800/80 bg-[#0F141E] px-3 py-2.5">
-          <span className="font-semibold text-cyan-300">1. Scarica nella stessa cartella</span>
+          <span className="font-semibold text-cyan-300">1. Scarica 1 solo file</span>
           <p className="mt-1 text-[11px] text-slate-400">
-            Salva <code className="font-mono text-slate-300">framepulse_agent.py</code> insieme a <code className="font-mono text-slate-300">install_framepulse.bat</code> (o <code className="font-mono text-slate-300">.ps1</code>).
+            Clicca <strong>Scarica Installer Unico (.bat)</strong>: contiene già l&apos;agente Python integrato dentro <code className="font-mono text-slate-300">FramePulse_Setup.bat</code>.
           </p>
         </li>
         <li className="rounded border border-slate-800/80 bg-[#0F141E] px-3 py-2.5">
-          <span className="font-semibold text-cyan-300">2. Installa (.exe o Python)</span>
+          <span className="font-semibold text-cyan-300">2. Avvia (.exe o Python)</span>
           <p className="mt-1 text-[11px] text-slate-400">
-            Avvia <code className="font-mono text-slate-300">install_framepulse.bat</code>: compila <code className="font-mono text-slate-300">FramePulseAgent.exe</code> (opzionale), crea l&apos;avvio in background e abilita Startup.
+            Fai doppio clic su <code className="font-mono text-slate-300">FramePulse_Setup.bat</code>: estrae l&apos;agente, compila <code className="font-mono text-slate-300">FramePulseAgent.exe</code> (opzionale) e lo avvia in background.
           </p>
         </li>
         <li className="rounded border border-slate-800/80 bg-[#0F141E] px-3 py-2.5">
@@ -177,7 +157,7 @@ export const LocalAgentPanel: React.FC<LocalAgentPanelProps> = ({
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              install_framepulse.bat
+              FramePulse_Setup.bat
             </button>
             <button
               type="button"
