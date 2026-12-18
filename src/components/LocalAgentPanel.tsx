@@ -125,19 +125,19 @@ export const LocalAgentPanel: React.FC<LocalAgentPanelProps> = ({
         <li className="rounded border border-slate-800/80 bg-[#0F141E] px-3 py-2.5">
           <span className="font-semibold text-cyan-300">1. Scarica 1 solo file</span>
           <p className="mt-1 text-[11px] text-slate-400">
-            Clicca <strong>Scarica Installer Unico (.bat)</strong>: contiene già l&apos;agente Python integrato dentro <code className="font-mono text-slate-300">FramePulse_Setup.bat</code>.
+            Clicca <strong>Scarica Installer Unico (.bat)</strong>: contiene già l&apos;agente Python, l&apos;HUD Desktop e la console locale dentro <code className="font-mono text-slate-300">FramePulse_Setup.bat</code>.
           </p>
         </li>
         <li className="rounded border border-slate-800/80 bg-[#0F141E] px-3 py-2.5">
-          <span className="font-semibold text-cyan-300">2. Avvia (.exe o Python)</span>
+          <span className="font-semibold text-cyan-300">2. Crea .exe e Icona Desktop</span>
           <p className="mt-1 text-[11px] text-slate-400">
-            Fai doppio clic su <code className="font-mono text-slate-300">FramePulse_Setup.bat</code>: estrae l&apos;agente, compila <code className="font-mono text-slate-300">FramePulseAgent.exe</code> (opzionale) e lo avvia in background.
+            Avvia <code className="font-mono text-slate-300">FramePulse_Setup.bat</code> e premi Invio: compila <code className="font-mono text-slate-300">FramePulse.exe</code> nella stessa cartella, crea l&apos;icona <strong>FramePulse</strong> sul Desktop e apre subito l&apos;HUD.
           </p>
         </li>
         <li className="rounded border border-slate-800/80 bg-[#0F141E] px-3 py-2.5">
-          <span className="font-semibold text-cyan-300">3. Connetti o Importa Log</span>
+          <span className="font-semibold text-cyan-300">3. HUD, Impostazioni o Background</span>
           <p className="mt-1 text-[11px] text-slate-400">
-            Premi <strong>Inizia Cattura</strong> per vedere i grafici live mentre giochi, oppure importa i CSV salvati in <code className="font-mono text-slate-300">FramePulse\logs</code>.
+            Dall&apos;app puoi aprire <strong>Impostazioni</strong> (chiusura app su <code className="font-mono text-slate-300">[X]</code>, overlay, avvio Windows, filtro gioco) o vedere i grafici su <code className="font-mono text-slate-300">127.0.0.1:27182</code>.
           </p>
         </li>
       </ol>

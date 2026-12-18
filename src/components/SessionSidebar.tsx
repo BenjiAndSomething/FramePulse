@@ -180,7 +180,7 @@ export const SessionSidebar: React.FC<SessionSidebarProps> = ({
           <span>Agente PC (.exe / Python)</span>
         </div>
         <p className="text-[11px] leading-snug text-slate-400">
-          Registra gli FPS in background mentre giochi e salva i log automaticamente.
+          Compila FramePulse.exe, crea l&apos;icona sul Desktop e apre subito HUD e grafici FPS.
         </p>
         <div className="flex flex-col gap-1.5">
           <a
