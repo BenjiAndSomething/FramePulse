@@ -1,0 +1,6 @@
+{
+  "name": "FramePulse — Monitor FPS & Telemetria",
+  "description": "Applicazione ultra leggera per monitorare FPS, Min, Max, Avg, 1% Low e generare grafici dettagliati delle prestazioni di gioco.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
