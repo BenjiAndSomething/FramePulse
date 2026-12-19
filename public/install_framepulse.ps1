@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Installer automatico per FramePulse (.exe, collegamento Desktop e HUD).
+  Installer automatico per FramePulse App Desktop (.exe, System Tray e UI completa).
 .EXAMPLE
   .\install_framepulse.ps1 -BuildExe -AutoStart
 #>
@@ -20,11 +20,14 @@ $AgentExe = Join-Path $InstallDir "FramePulse.exe"
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 
-$LocalAgentSource = Join-Path $PSScriptRoot "framepulse_agent.py"
-if (-not (Test-Path $LocalAgentSource)) {
+foreach ($f in @("framepulse_agent.py", "framepulse_ui.html", "FramePulse.ico")) {
+  $src = Join-Path $PSScriptRoot $f
+  if (Test-Path $src) { Copy-Item -Path $src -Destination (Join-Path $InstallDir $f) -Force }
+}
+
+if (-not (Test-Path $AgentPy)) {
   throw "File framepulse_agent.py non trovato nella stessa cartella dello script."
 }
-Copy-Item -Path $LocalAgentSource -Destination $AgentPy -Force
 
 if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
   Write-Host "Installazione Python 3.12 via winget..." -ForegroundColor Cyan
@@ -33,14 +36,25 @@ if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
 }
 
 if ($BuildExe) {
-  Write-Host "Compilazione FramePulse.exe con PyInstaller..." -ForegroundColor Cyan
+  Write-Host "Compilazione FramePulse.exe con PyInstaller, PyWebView e System Tray..." -ForegroundColor Cyan
   python -m ensurepip --default-pip | Out-Null
-  python -m pip install --upgrade pyinstaller
-  python -m PyInstaller --onefile --noconsole --hidden-import tkinter --distpath $InstallDir --workpath "$env:TEMP\fp_build" --specpath "$env:TEMP\fp_build" --name FramePulse $AgentPy
+  python -m pip install --upgrade pyinstaller pystray pillow pywebview psutil
+  $ExtraArgs = @()
+  $IcoPath = Join-Path $InstallDir "FramePulse.ico"
+  $UiPath = Join-Path $InstallDir "framepulse_ui.html"
+  if (Test-Path $IcoPath) { $ExtraArgs += @("--icon=$IcoPath", "--add-data", "$IcoPath;.") }
+  if (Test-Path $UiPath) { $ExtraArgs += @("--add-data", "$UiPath;.") }
+  python -m PyInstaller --noconfirm --clean --onefile --noconsole @ExtraArgs --collect-all webview --collect-submodules clr_loader --collect-submodules pythonnet --hidden-import webview.platforms.edgechromium --hidden-import webview.platforms.winforms --hidden-import pystray --hidden-import PIL.Image --hidden-import PIL.ImageDraw --hidden-import psutil --hidden-import tkinter --distpath $InstallDir --workpath "$env:TEMP\fp_build" --specpath "$env:TEMP\fp_build" --name FramePulse $AgentPy
   if (Test-Path $AgentExe) {
     Copy-Item -Path $AgentExe -Destination (Join-Path $PSScriptRoot "FramePulse.exe") -Force
   }
 }
+
+$StartupDir = [Environment]::GetFolderPath("Startup")
+$LegacyVbs = Join-Path $StartupDir "FramePulseAgent.vbs"
+if (Test-Path $LegacyVbs) { Remove-Item $LegacyVbs -Force -ErrorAction SilentlyContinue }
+$LegacyExe = Join-Path $InstallDir "FramePulseAgent.exe"
+if (Test-Path $LegacyExe) { Remove-Item $LegacyExe -Force -ErrorAction SilentlyContinue }
 
 $ProcArgs = @()
 if ($BackgroundOnly) { $ProcArgs += "--background" }
@@ -50,12 +64,7 @@ $WshShell = New-Object -ComObject WScript.Shell
 if (Test-Path $AgentExe) {
   $TargetPath = $AgentExe
   $ShortcutArgs = ""
-  if ($ProcArgs.Count -gt 0) {
-    Start-Process -FilePath $AgentExe -ArgumentList $ProcArgs -WindowStyle Hidden
-  } else {
-    Start-Process -FilePath $AgentExe
-  }
-  $BgCmd = "`"$AgentExe`" --background"
+  Start-Process -FilePath $AgentExe -ArgumentList $ProcArgs
 } else {
   $PythonW = (Get-Command pythonw -ErrorAction SilentlyContinue).Source
   if (-not $PythonW) { $PythonW = (Get-Command python).Source }
@@ -63,27 +72,28 @@ if (Test-Path $AgentExe) {
   $ShortcutArgs = "`"$AgentPy`""
   $AllArgs = @("`"$AgentPy`"") + $ProcArgs
   Start-Process -FilePath $PythonW -ArgumentList $AllArgs
-  $BgCmd = "`"$PythonW`" `"$AgentPy`" --background"
 }
 
+$IcoLoc = Join-Path $InstallDir "FramePulse.ico"
 foreach ($Dir in @([Environment]::GetFolderPath("Desktop"), [Environment]::GetFolderPath("Programs"))) {
   $Shortcut = $WshShell.CreateShortcut((Join-Path $Dir "FramePulse.lnk"))
   $Shortcut.TargetPath = $TargetPath
   $Shortcut.Arguments = $ShortcutArgs
   $Shortcut.WorkingDirectory = $InstallDir
+  if (Test-Path $IcoLoc) { $Shortcut.IconLocation = "$IcoLoc,0" }
   $Shortcut.Save()
 }
 
+$StartupVbs = Join-Path $StartupDir "FramePulse.vbs"
 if ($AutoStart) {
-  $StartupVbs = Join-Path ([Environment]::GetFolderPath("Startup")) "FramePulse.vbs"
-  "CreateObject(`"WScript.Shell`").Run `"$($BgCmd -replace '"','""')`", 0, False" | Set-Content -Path $StartupVbs -Encoding ASCII
-  Write-Host "Avvio automatico abilitato: $StartupVbs" -ForegroundColor Green
+  $Vbs = @(
+    "On Error Resume Next",
+    "Set sh = CreateObject(`"WScript.Shell`")",
+    "Set fso = CreateObject(`"Scripting.FileSystemObject`")",
+    "exePath = sh.ExpandEnvironmentStrings(`"%LOCALAPPDATA%\FramePulse\FramePulse.exe`")",
+    "If fso.FileExists(exePath) Then sh.Run `"`"`"`" & exePath & `"`"`" --background`", 0, False"
+  ) -join "`r`n"
+  Set-Content -Path $StartupVbs -Value $Vbs -Encoding ASCII
 }
 
-if (-not $BackgroundOnly) {
-  Start-Sleep -Seconds 2
-  Start-Process "http://127.0.0.1:27182/"
-}
-
-Write-Host "FramePulse avviato! Console locale su http://127.0.0.1:27182/" -ForegroundColor Green
-Write-Host "Collegamento creato sul Desktop e file CSV salvati in: $LogDir" -ForegroundColor Gray
+Write-Host "FramePulse Desktop avviato! Icona visibile anche nelle Icone Nascoste." -ForegroundColor Green

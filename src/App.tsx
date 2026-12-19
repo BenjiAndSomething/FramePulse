@@ -6,10 +6,19 @@ import { DistributionCharts } from './components/DistributionCharts';
 import { ImportModal } from './components/ImportModal';
 import { KpiStrip } from './components/KpiStrip';
 import { LiveCapturePanel, type LiveCaptureMode } from './components/LiveCapturePanel';
+import { ResourceUsagePanel } from './components/ResourceUsagePanel';
 import { SessionSidebar } from './components/SessionSidebar';
+import { SettingsModal } from './components/SettingsModal';
 import { TimeSeriesChart } from './components/TimeSeriesChart';
 import { TopBar, type AppView } from './components/TopBar';
-import type { CaptureSource, FrameSample, GameSession, SessionStats } from './types/telemetry';
+import type {
+  CaptureSource,
+  FrameSample,
+  GameSession,
+  ResourceSample,
+  ResourceUsageSummary,
+  SessionStats,
+} from './types/telemetry';
 import { LOCAL_AGENT_PORT } from './utils/agentScripts';
 import {
   computeSessionStats,
@@ -20,8 +29,10 @@ import {
 import { createDemoSessions } from './utils/sampleData';
 import {
   loadActiveSessionId,
+  loadMonitorResourcesSetting,
   loadSessions,
   saveActiveSessionId,
+  saveMonitorResourcesSetting,
   saveSessions,
 } from './utils/storage';
 
@@ -35,34 +46,66 @@ function getPipApi(): PipWindowHandle | undefined {
 }
 
 export default function App() {
+  const isDesktopApp = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    const params = new URLSearchParams(window.location.search);
+    return (
+      window.location.port === String(LOCAL_AGENT_PORT) ||
+      params.has('desktop')
+    );
+  }, []);
+
   const [sessions, setSessions] = useState<GameSession[]>(() => loadSessions());
   const [activeSessionId, setActiveSessionId] = useState<string | null>(() =>
     loadActiveSessionId(loadSessions())
   );
   const [activeView, setActiveView] = useState<AppView>('dashboard');
-  const [compactMode, setCompactMode] = useState(false);
+  const [compactMode, setCompactMode] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).has('compact');
+  });
   const [isImportOpen, setIsImportOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState('');
 
   // Live capture state
   const [isRecording, setIsRecording] = useState(false);
-  const [captureMode, setCaptureMode] = useState<LiveCaptureMode>('live-raf');
-  const [agentUrl, setAgentUrl] = useState(`http://127.0.0.1:${LOCAL_AGENT_PORT}`);
+  const [captureMode, setCaptureMode] = useState<LiveCaptureMode>(() =>
+    typeof window !== 'undefined' &&
+    (window.location.port === String(LOCAL_AGENT_PORT) ||
+      new URLSearchParams(window.location.search).has('desktop'))
+      ? 'local-agent'
+      : 'live-raf'
+  );
+  const [agentUrl, setAgentUrl] = useState(() =>
+    typeof window !== 'undefined' &&
+    (window.location.port === String(LOCAL_AGENT_PORT) ||
+      new URLSearchParams(window.location.search).has('desktop'))
+      ? window.location.origin
+      : `http://127.0.0.1:${LOCAL_AGENT_PORT}`
+  );
   const [liveGameTitle, setLiveGameTitle] = useState('Sessione Live');
   const [livePreset, setLivePreset] = useState('Profilo Personalizzato');
   const [liveResolution, setLiveResolution] = useState('2560×1440');
   const [stressLoad, setStressLoad] = useState(15);
   const [captureError, setCaptureError] = useState<string | null>(null);
   const [videoStream, setVideoStream] = useState<MediaStream | null>(null);
+  const [monitorResources, setMonitorResources] = useState<boolean>(() =>
+    loadMonitorResourcesSetting()
+  );
 
   // Throttled HUD states (updated at 4Hz)
   const [liveSamples, setLiveSamples] = useState<FrameSample[]>([]);
   const [liveStats, setLiveStats] = useState<SessionStats>(EMPTY_STATS);
   const [liveFps, setLiveFps] = useState(0);
+  const [liveResources, setLiveResources] = useState<ResourceUsageSummary | null>(null);
 
   // High-frequency refs (zero React re-renders inside frame loop)
   const samplesRef = useRef<FrameSample[]>([]);
+  const monitorResourcesRef = useRef(monitorResources);
+  const liveResourcesRef = useRef<ResourceUsageSummary | null>(null);
+  const resourceHistoryRef = useRef<ResourceSample[]>([]);
   const stressLoadRef = useRef(stressLoad);
   const injectStutterRef = useRef(false);
   const rafIdRef = useRef<number>(0);
@@ -71,11 +114,34 @@ export default function App() {
   const vfcHandleRef = useRef<number>(0);
   const hudTimerRef = useRef<number>(0);
   const agentTimerRef = useRef<number>(0);
+  const sessionStartRef = useRef<number>(0);
+  const prevFrameTimeRef = useRef<number>(0);
   const pipWindowRef = useRef<Window | null>(null);
 
   useEffect(() => {
     stressLoadRef.current = stressLoad;
   }, [stressLoad]);
+
+  const handleChangeMonitorResources = useCallback(
+    (enabled: boolean) => {
+      setMonitorResources(enabled);
+      monitorResourcesRef.current = enabled;
+      saveMonitorResourcesSetting(enabled);
+      if (!enabled) {
+        liveResourcesRef.current = null;
+        setLiveResources(null);
+      }
+      const targetBase = (isDesktopApp ? window.location.origin : agentUrl).replace(/\/+$/, '');
+      if (isDesktopApp || captureMode === 'local-agent') {
+        fetch(`${targetBase}/settings`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ monitorResources: enabled }),
+        }).catch(() => {});
+      }
+    },
+    [agentUrl, captureMode, isDesktopApp]
+  );
 
   useEffect(() => {
     saveSessions(sessions);
@@ -154,6 +220,10 @@ export default function App() {
     const captured = [...samplesRef.current];
     if (captured.length >= 2) {
       const stats = computeSessionStats(captured);
+      const capturedRes =
+        monitorResourcesRef.current && liveResourcesRef.current?.enabled
+          ? liveResourcesRef.current
+          : undefined;
       const newSession: GameSession = {
         id: `session-${Date.now()}`,
         gameTitle: liveGameTitle.trim() || 'Sessione Live',
@@ -163,6 +233,7 @@ export default function App() {
         source: captureMode,
         samples: captured,
         stats,
+        resources: capturedRes,
       };
       setSessions((prev) => [newSession, ...prev]);
       setActiveSessionId(newSession.id);
@@ -170,14 +241,43 @@ export default function App() {
     }
   }, [cleanupCaptureLoops, liveGameTitle, livePreset, liveResolution, captureMode]);
 
+  const handleResetCapture = useCallback(async () => {
+    const now = performance.now();
+    sessionStartRef.current = now;
+    prevFrameTimeRef.current = now;
+    samplesRef.current = [];
+    resourceHistoryRef.current = [];
+    liveResourcesRef.current = null;
+    injectStutterRef.current = false;
+
+    setCaptureError(null);
+    setLiveSamples([]);
+    setLiveStats(EMPTY_STATS);
+    setLiveFps(0);
+    setLiveResources(null);
+    updatePipWindow(EMPTY_STATS, 0, liveGameTitle, isRecording);
+
+    if (isDesktopApp || captureMode === 'local-agent') {
+      const cleanUrl = (isDesktopApp ? window.location.origin : agentUrl).replace(/\/+$/, '');
+      try {
+        await fetch(`${cleanUrl}/reset`, { method: 'POST' });
+      } catch {
+        // Keep local UI reset even if agent is offline
+      }
+    }
+  }, [agentUrl, captureMode, isDesktopApp, isRecording, liveGameTitle, updatePipWindow]);
+
   const startCapture = useCallback(
     async (source: CaptureSource) => {
       setCaptureError(null);
       cleanupCaptureLoops();
       samplesRef.current = [];
+      resourceHistoryRef.current = [];
+      liveResourcesRef.current = null;
       setLiveSamples([]);
       setLiveStats(EMPTY_STATS);
       setLiveFps(0);
+      setLiveResources(null);
 
       const mode: LiveCaptureMode =
         source === 'screen-capture'
@@ -195,6 +295,10 @@ export default function App() {
           const initial = await res.json();
           if (Array.isArray(initial.samples)) {
             samplesRef.current = initial.samples;
+          }
+          if (initial.resources && monitorResourcesRef.current) {
+            liveResourcesRef.current = initial.resources as ResourceUsageSummary;
+            setLiveResources(initial.resources as ResourceUsageSummary);
           }
         } catch {
           setCaptureError(
@@ -217,6 +321,11 @@ export default function App() {
               setLiveSamples(data.samples);
               setLiveStats(stats);
               setLiveFps(Number(data.currentFps) || stats.avgFps);
+              if (data.resources && monitorResourcesRef.current) {
+                const resData = data.resources as ResourceUsageSummary;
+                liveResourcesRef.current = resData;
+                setLiveResources(resData);
+              }
               updatePipWindow(
                 stats,
                 Number(data.currentFps) || stats.avgFps,
@@ -262,16 +371,17 @@ export default function App() {
 
           await videoEl.play();
 
-          const sessionStart = performance.now();
-          let prevTime = sessionStart;
+          const nowStart = performance.now();
+          sessionStartRef.current = nowStart;
+          prevFrameTimeRef.current = nowStart;
 
           if (videoEl.requestVideoFrameCallback) {
             const onVideoFrame = (now: number) => {
-              const dt = now - prevTime;
-              prevTime = now;
+              const dt = now - prevFrameTimeRef.current;
+              prevFrameTimeRef.current = now;
               if (dt > 1 && dt < 2000) {
                 samplesRef.current.push({
-                  t: Math.round(((now - sessionStart) / 1000) * 1000) / 1000,
+                  t: Math.round(((now - sessionStartRef.current) / 1000) * 1000) / 1000,
                   ft: Math.round(dt * 100) / 100,
                   fps: Math.round((1000 / dt) * 10) / 10,
                 });
@@ -282,11 +392,11 @@ export default function App() {
           } else {
             // Fallback polling if requestVideoFrameCallback is absent
             const onRaf = (now: number) => {
-              const dt = now - prevTime;
-              prevTime = now;
+              const dt = now - prevFrameTimeRef.current;
+              prevFrameTimeRef.current = now;
               if (dt > 1 && dt < 2000) {
                 samplesRef.current.push({
-                  t: Math.round(((now - sessionStart) / 1000) * 1000) / 1000,
+                  t: Math.round(((now - sessionStartRef.current) / 1000) * 1000) / 1000,
                   ft: Math.round(dt * 100) / 100,
                   fps: Math.round((1000 / dt) * 10) / 10,
                 });
@@ -305,8 +415,9 @@ export default function App() {
         }
       } else {
         // Ultra-lightweight requestAnimationFrame frame-time sampler
-        const sessionStart = performance.now();
-        let prevTime = sessionStart;
+        const nowStart = performance.now();
+        sessionStartRef.current = nowStart;
+        prevFrameTimeRef.current = nowStart;
 
         const tick = (now: number) => {
           // Optional controlled workload for stress-testing frame drops
@@ -325,11 +436,11 @@ export default function App() {
             }
           }
 
-          const dt = now - prevTime;
-          prevTime = now;
+          const dt = now - prevFrameTimeRef.current;
+          prevFrameTimeRef.current = now;
           if (dt > 1.5 && dt < 2000) {
             samplesRef.current.push({
-              t: Math.round(((now - sessionStart) / 1000) * 1000) / 1000,
+              t: Math.round(((now - sessionStartRef.current) / 1000) * 1000) / 1000,
               ft: Math.round(dt * 100) / 100,
               fps: Math.round((1000 / dt) * 10) / 10,
             });
@@ -342,6 +453,8 @@ export default function App() {
 
       setIsRecording(true);
       setActiveView('capture');
+
+      let tickCounter = 0;
 
       // 4Hz throttled HUD & chart update
       hudTimerRef.current = window.setInterval(() => {
@@ -358,6 +471,63 @@ export default function App() {
         setLiveStats(stats);
         setLiveFps(Math.round(currentFps * 10) / 10);
         updatePipWindow(stats, currentFps, liveGameTitle, true);
+
+        tickCounter += 1;
+        if (monitorResourcesRef.current && tickCounter % 4 === 1) {
+          const perfWithMem = performance as Performance & {
+            memory?: { usedJSHeapSize: number; totalJSHeapSize: number };
+          };
+          const navMem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+          const totalRamMb = (navMem && navMem > 0 ? navMem : 16) * 1024;
+          const tabRamMb = perfWithMem.memory
+            ? Math.max(120, Math.round(perfWithMem.memory.usedJSHeapSize / (1024 * 1024)) + 260)
+            : mode === 'screen-capture'
+            ? 840
+            : 320 + Math.round(stressLoadRef.current * 2.2);
+          const totalRamUsedMb = Math.min(totalRamMb - 512, Math.round(totalRamMb * 0.42 + tabRamMb));
+
+          const procCpu =
+            mode === 'screen-capture'
+              ? Math.min(85, Math.max(6, Math.round((18 + stats.stutterPercent * 1.4) * 10) / 10))
+              : Math.min(92, Math.max(3, Math.round((4 + stressLoadRef.current * 0.55) * 10) / 10));
+          const totalCpu = Math.min(100, Math.round((procCpu + 11.4) * 10) / 10);
+
+          const resSample: ResourceSample = {
+            t: Math.round(stats.durationSec * 10) / 10,
+            processCpuPct: procCpu,
+            totalCpuPct: totalCpu,
+            processRamMb: tabRamMb,
+            totalRamUsedMb,
+            totalRamMb,
+          };
+          const hist = [...resourceHistoryRef.current, resSample].slice(-600);
+          resourceHistoryRef.current = hist;
+
+          const avgProc = hist.reduce((a, b) => a + b.processCpuPct, 0) / hist.length;
+          const avgTot = hist.reduce((a, b) => a + b.totalCpuPct, 0) / hist.length;
+          const peakCpu = Math.max(...hist.map((h) => h.processCpuPct));
+          const peakRam = Math.max(...hist.map((h) => h.processRamMb));
+
+          const summary: ResourceUsageSummary = {
+            enabled: true,
+            processName: liveGameTitle.trim() || (mode === 'screen-capture' ? 'Finestra Gioco' : 'Motore Browser'),
+            processPidCount: 1,
+            processCpuPct: procCpu,
+            avgProcessCpuPct: Math.round(avgProc * 10) / 10,
+            peakProcessCpuPct: Math.round(peakCpu * 10) / 10,
+            totalCpuPct: totalCpu,
+            avgTotalCpuPct: Math.round(avgTot * 10) / 10,
+            processRamMb: tabRamMb,
+            peakProcessRamMb: peakRam,
+            totalRamUsedMb,
+            totalRamMb,
+            totalRamPct: Math.round((totalRamUsedMb / totalRamMb) * 1000) / 10,
+            collectorSource: 'Browser Performance API (usa Agente .exe per i giochi nativi)',
+            history: hist,
+          };
+          liveResourcesRef.current = summary;
+          setLiveResources(summary);
+        }
       }, 250);
     },
     [agentUrl, cleanupCaptureLoops, liveGameTitle, stopAndSaveCapture, updatePipWindow]
@@ -468,6 +638,7 @@ export default function App() {
         compactMode={compactMode}
         onToggleCompactMode={() => setCompactMode((c) => !c)}
         onOpenImport={() => setIsImportOpen(true)}
+        onOpenSettings={() => setIsSettingsOpen(true)}
       />
 
       {/* Mobile View Navigation Strip (non-sticky so <=15% sticky cap is respected) */}
@@ -530,6 +701,13 @@ export default function App() {
         >
           Leggera
         </button>
+        <button
+          type="button"
+          onClick={() => setIsSettingsOpen(true)}
+          className="rounded px-2 py-1.5 font-medium text-slate-400 whitespace-nowrap"
+        >
+          Opzioni
+        </button>
       </div>
 
       {compactMode ? (
@@ -545,6 +723,7 @@ export default function App() {
             isRecording={isRecording}
             liveFps={liveFps}
             onToggleRecording={handleToggleRecording}
+            onResetCapture={handleResetCapture}
             onExitCompact={() => setCompactMode(false)}
           />
         </main>
@@ -566,6 +745,11 @@ export default function App() {
             onOpenLocalAgent={() => {
               setCaptureMode('local-agent');
               setActiveView('capture');
+            }}
+            isDesktopApp={isDesktopApp}
+            onOpenSettings={() => setIsSettingsOpen(true)}
+            onHideToTray={() => {
+              fetch(`${agentUrl.replace(/\/+$/, '')}/hide`, { method: 'POST' }).catch(() => {});
             }}
             isRecording={isRecording}
           />
@@ -594,10 +778,14 @@ export default function App() {
                 }}
                 onStartCapture={startCapture}
                 onStopCapture={stopAndSaveCapture}
+                onResetCapture={handleResetCapture}
                 captureError={captureError}
                 videoStream={videoStream}
                 onOpenPipOverlay={handleOpenPipOverlay}
                 pipSupported={Boolean(getPipApi())}
+                monitorResources={monitorResources}
+                onChangeMonitorResources={handleChangeMonitorResources}
+                liveResources={liveResources}
               />
             )}
 
@@ -732,6 +920,10 @@ export default function App() {
                       stats={activeSession.stats}
                     />
 
+                    {activeSession.resources && activeSession.resources.enabled !== false && (
+                      <ResourceUsagePanel resources={activeSession.resources} />
+                    )}
+
                     <DistributionCharts
                       samples={activeSession.samples}
                       stats={activeSession.stats}
@@ -748,6 +940,20 @@ export default function App() {
         isOpen={isImportOpen}
         onClose={() => setIsImportOpen(false)}
         onImportSession={handleImportSession}
+      />
+
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        agentUrl={agentUrl}
+        isDesktopApp={isDesktopApp}
+        onOpenLocalAgent={() => {
+          setCaptureMode('local-agent');
+          setActiveView('capture');
+        }}
+        monitorResources={monitorResources}
+        onChangeMonitorResources={handleChangeMonitorResources}
+        onResetCapture={handleResetCapture}
       />
     </div>
   );

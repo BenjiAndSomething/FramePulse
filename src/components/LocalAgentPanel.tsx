@@ -52,12 +52,11 @@ export const LocalAgentPanel: React.FC<LocalAgentPanelProps> = ({
         <div className="space-y-1 max-w-2xl">
           <div className="flex items-center gap-2 text-xs font-semibold text-slate-100">
             <Terminal className="h-4 w-4 text-cyan-400 shrink-0" aria-hidden="true" />
-            <span>Agente Autonomo Windows (.exe / Python) in Background</span>
+            <span>App Desktop Autonoma Windows (.exe + System Tray)</span>
           </div>
           <p className="text-xs text-slate-400">
-            Legge gli FPS reali di qualsiasi gioco (RTSS Shared Memory, PresentMon ETW o timer Win32), li salva in automatico in{' '}
-            <code className="font-mono text-slate-300">%USERPROFILE%\FramePulse\logs</code> e li trasmette in tempo reale a questa console su{' '}
-            <code className="font-mono text-cyan-300">http://127.0.0.1:{LOCAL_AGENT_PORT}</code>.
+            Apre la stessa identica interfaccia completa offline dentro <code className="font-mono text-slate-300">FramePulse.exe</code>, con icona dedicata nelle <strong>Icone Nascoste</strong> di Windows, log automatici in{' '}
+            <code className="font-mono text-slate-300">%USERPROFILE%\FramePulse\logs</code> e telemetria reale (RTSS, PresentMon, Win32).
           </p>
         </div>
 
@@ -123,21 +122,21 @@ export const LocalAgentPanel: React.FC<LocalAgentPanelProps> = ({
       {/* Quick setup instructions */}
       <ol className="grid grid-cols-1 gap-2 text-xs text-slate-300 md:grid-cols-3">
         <li className="rounded border border-slate-800/80 bg-[#0F141E] px-3 py-2.5">
-          <span className="font-semibold text-cyan-300">1. Scarica 1 solo file</span>
+          <span className="font-semibold text-cyan-300">1. Installer tutto-in-uno</span>
           <p className="mt-1 text-[11px] text-slate-400">
-            Clicca <strong>Scarica Installer Unico (.bat)</strong>: contiene già l&apos;agente Python, l&apos;HUD Desktop e la console locale dentro <code className="font-mono text-slate-300">FramePulse_Setup.bat</code>.
+            Scarica <code className="font-mono text-slate-300">FramePulse_Setup.bat</code>: contiene già l&apos;app completa offline, la nuova icona e il servizio System Tray.
           </p>
         </li>
         <li className="rounded border border-slate-800/80 bg-[#0F141E] px-3 py-2.5">
-          <span className="font-semibold text-cyan-300">2. Crea .exe e Icona Desktop</span>
+          <span className="font-semibold text-cyan-300">2. Compila FramePulse.exe</span>
           <p className="mt-1 text-[11px] text-slate-400">
-            Avvia <code className="font-mono text-slate-300">FramePulse_Setup.bat</code> e premi Invio: compila <code className="font-mono text-slate-300">FramePulse.exe</code> nella stessa cartella, crea l&apos;icona <strong>FramePulse</strong> sul Desktop e apre subito l&apos;HUD.
+            Avvia <code className="font-mono text-slate-300">FramePulse_Setup.bat</code> e premi Invio: crea <code className="font-mono text-slate-300">FramePulse.exe</code> + l&apos;icona Desktop e apre subito la finestra completa.
           </p>
         </li>
         <li className="rounded border border-slate-800/80 bg-[#0F141E] px-3 py-2.5">
-          <span className="font-semibold text-cyan-300">3. HUD, Impostazioni o Background</span>
+          <span className="font-semibold text-cyan-300">3. Icone Nascoste e Opzioni</span>
           <p className="mt-1 text-[11px] text-slate-400">
-            Dall&apos;app puoi aprire <strong>Impostazioni</strong> (chiusura app su <code className="font-mono text-slate-300">[X]</code>, overlay, avvio Windows, filtro gioco) o vedere i grafici su <code className="font-mono text-slate-300">127.0.0.1:27182</code>.
+            In background trovi FramePulse tra le <strong>Icone Nascoste</strong> (click destro per Aprire/Terminare) e puoi gestire chiusura e avvio Windows da <strong>Impostazioni</strong>.
           </p>
         </li>
       </ol>

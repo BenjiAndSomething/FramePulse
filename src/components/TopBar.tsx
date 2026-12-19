@@ -11,6 +11,7 @@ interface TopBarProps {
   compactMode: boolean;
   onToggleCompactMode: () => void;
   onOpenImport: () => void;
+  onOpenSettings: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -21,6 +22,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   compactMode,
   onToggleCompactMode,
   onOpenImport,
+  onOpenSettings,
 }) => {
   return (
     <header className="sticky top-0 z-30 flex items-center justify-between gap-4 md:gap-8 border-b border-slate-800/90 bg-[#07090E]/95 px-4 md:px-6 py-3.5 backdrop-blur-sm">
@@ -39,7 +41,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       {/* Zone 2: Concise single-line navigation links */}
       <nav
         aria-label="Navigazione principale"
-        className="hidden md:flex items-center gap-6 text-sm font-medium"
+        className="hidden md:flex items-center gap-5 lg:gap-6 text-sm font-medium"
       >
         <button
           type="button"
@@ -91,6 +93,13 @@ export const TopBar: React.FC<TopBarProps> = ({
           }`}
         >
           Vista Leggera
+        </button>
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          className="whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition-colors"
+        >
+          Impostazioni
         </button>
       </nav>
 

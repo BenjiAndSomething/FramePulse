@@ -1,4 +1,9 @@
-import type { FrameSample, GameSession } from '../types/telemetry';
+import type {
+  FrameSample,
+  GameSession,
+  ResourceSample,
+  ResourceUsageSummary,
+} from '../types/telemetry';
 import { computeSessionStats } from './metrics';
 
 /**
@@ -61,6 +66,84 @@ function generateRealisticSessionSamples(params: {
   return samples;
 }
 
+function generateRealisticResources(params: {
+  seed: number;
+  processName: string;
+  durationSec: number;
+  baseGameCpu: number;
+  baseBgCpu: number;
+  baseGameRamMb: number;
+  baseBgRamMb: number;
+  totalRamMb: number;
+  baseGameGpu: number;
+  baseBgGpu: number;
+  baseGameVramMb: number;
+  totalVramMb: number;
+}): ResourceUsageSummary {
+  const rng = createSeededRng(params.seed + 911);
+  const history: ResourceSample[] = [];
+  const step = 2;
+
+  for (let t = 0; t <= params.durationSec; t += step) {
+    const wave = Math.sin(t * 0.22) * 5.2 + Math.cos(t * 0.09) * 3.1;
+    const gameCpu = Math.max(4, Math.min(92, params.baseGameCpu + wave + (rng() - 0.5) * 4.5));
+    const bgCpu = Math.max(3, Math.min(26, params.baseBgCpu + (rng() - 0.5) * 2.8));
+    const totalCpu = Math.min(100, gameCpu + bgCpu);
+
+    const ramDrift = (t / params.durationSec) * 420 + Math.sin(t * 0.14) * 140;
+    const gameRam = Math.max(512, Math.round(params.baseGameRamMb + ramDrift));
+    const bgRam = Math.round(params.baseBgRamMb + (rng() - 0.5) * 180);
+    const totalRamUsed = Math.min(params.totalRamMb - 512, gameRam + bgRam);
+
+    const gameGpu = Math.max(8, Math.min(96, params.baseGameGpu + wave * 0.8 + (rng() - 0.5) * 3.5));
+    const bgGpu = Math.max(1, Math.min(10, params.baseBgGpu + (rng() - 0.5) * 1.5));
+    const totalGpu = Math.min(100, gameGpu + bgGpu);
+    const gameVram = Math.min(params.totalVramMb - 400, Math.round(params.baseGameVramMb + ramDrift * 0.35));
+
+    history.push({
+      t,
+      processCpuPct: Math.round(gameCpu * 10) / 10,
+      totalCpuPct: Math.round(totalCpu * 10) / 10,
+      processRamMb: gameRam,
+      totalRamUsedMb: totalRamUsed,
+      totalRamMb: params.totalRamMb,
+      processGpuPct: Math.round(gameGpu * 10) / 10,
+      totalGpuPct: Math.round(totalGpu * 10) / 10,
+      processVramMb: gameVram,
+      totalVramMb: params.totalVramMb,
+    });
+  }
+
+  const last = history[history.length - 1];
+  const avgProcCpu = history.reduce((acc, s) => acc + s.processCpuPct, 0) / history.length;
+  const avgTotCpu = history.reduce((acc, s) => acc + s.totalCpuPct, 0) / history.length;
+  const peakProcCpu = Math.max(...history.map((s) => s.processCpuPct));
+  const peakProcRam = Math.max(...history.map((s) => s.processRamMb));
+
+  return {
+    enabled: true,
+    processName: params.processName,
+    processPidCount: 1,
+    processCpuPct: last.processCpuPct,
+    avgProcessCpuPct: Math.round(avgProcCpu * 10) / 10,
+    peakProcessCpuPct: Math.round(peakProcCpu * 10) / 10,
+    totalCpuPct: last.totalCpuPct,
+    avgTotalCpuPct: Math.round(avgTotCpu * 10) / 10,
+    processRamMb: last.processRamMb,
+    peakProcessRamMb: peakProcRam,
+    totalRamUsedMb: last.totalRamUsedMb,
+    totalRamMb: params.totalRamMb,
+    totalRamPct: Math.round((last.totalRamUsedMb / params.totalRamMb) * 1000) / 10,
+    processGpuPct: last.processGpuPct,
+    totalGpuPct: last.totalGpuPct,
+    processVramMb: last.processVramMb,
+    totalVramUsedMb: last.processVramMb ? last.processVramMb + 860 : null,
+    totalVramMb: params.totalVramMb,
+    collectorSource: 'Preset Telemetria Sistema',
+    history,
+  };
+}
+
 export function createDemoSessions(): GameSession[] {
   const cpSamples = generateRealisticSessionSamples({
     seed: 2077,
@@ -109,6 +192,20 @@ export function createDemoSessions(): GameSession[] {
       source: 'demo-preset',
       samples: cpSamples,
       stats: computeSessionStats(cpSamples),
+      resources: generateRealisticResources({
+        seed: 2077,
+        processName: 'Cyberpunk2077.exe',
+        durationSec: 120,
+        baseGameCpu: 46.5,
+        baseBgCpu: 14.2,
+        baseGameRamMb: 9840,
+        baseBgRamMb: 8650,
+        totalRamMb: 32768,
+        baseGameGpu: 89.0,
+        baseBgGpu: 5.5,
+        baseGameVramMb: 8960,
+        totalVramMb: 12288,
+      }),
     },
     {
       id: 'demo-cs2',
@@ -119,6 +216,20 @@ export function createDemoSessions(): GameSession[] {
       source: 'demo-preset',
       samples: csSamples,
       stats: computeSessionStats(csSamples),
+      resources: generateRealisticResources({
+        seed: 7355,
+        processName: 'cs2.exe',
+        durationSec: 90,
+        baseGameCpu: 54.0,
+        baseBgCpu: 11.5,
+        baseGameRamMb: 5280,
+        baseBgRamMb: 7940,
+        totalRamMb: 32768,
+        baseGameGpu: 72.0,
+        baseBgGpu: 4.5,
+        baseGameVramMb: 4480,
+        totalVramMb: 12288,
+      }),
     },
     {
       id: 'demo-elden-ring',
@@ -129,6 +240,20 @@ export function createDemoSessions(): GameSession[] {
       source: 'demo-preset',
       samples: erSamples,
       stats: computeSessionStats(erSamples),
+      resources: generateRealisticResources({
+        seed: 4410,
+        processName: 'eldenring.exe',
+        durationSec: 90,
+        baseGameCpu: 31.5,
+        baseBgCpu: 12.8,
+        baseGameRamMb: 7620,
+        baseBgRamMb: 8220,
+        totalRamMb: 32768,
+        baseGameGpu: 68.5,
+        baseBgGpu: 5.0,
+        baseGameVramMb: 6320,
+        totalVramMb: 12288,
+      }),
     },
   ];
 }

@@ -1,8 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Monitor, PictureInPicture2, Play, Square, Zap } from 'lucide-react';
-import type { CaptureSource, FrameSample, SessionStats } from '../types/telemetry';
+import { Monitor, PictureInPicture2, Play, RotateCcw, Square, Zap } from 'lucide-react';
+import type {
+  CaptureSource,
+  FrameSample,
+  ResourceUsageSummary,
+  SessionStats,
+} from '../types/telemetry';
 import { KpiStrip } from './KpiStrip';
 import { LocalAgentPanel } from './LocalAgentPanel';
+import { ResourceUsagePanel } from './ResourceUsagePanel';
 import { TimeSeriesChart } from './TimeSeriesChart';
 
 export type LiveCaptureMode = 'live-raf' | 'screen-capture' | 'local-agent';
@@ -27,10 +33,14 @@ interface LiveCapturePanelProps {
   onTriggerStutter: () => void;
   onStartCapture: (source: CaptureSource) => void;
   onStopCapture: () => void;
+  onResetCapture: () => void;
   captureError: string | null;
   videoStream: MediaStream | null;
   onOpenPipOverlay: () => void;
   pipSupported: boolean;
+  monitorResources: boolean;
+  onChangeMonitorResources: (enabled: boolean) => void;
+  liveResources: ResourceUsageSummary | null;
 }
 
 export const LiveCapturePanel: React.FC<LiveCapturePanelProps> = ({
@@ -53,14 +63,43 @@ export const LiveCapturePanel: React.FC<LiveCapturePanelProps> = ({
   onTriggerStutter,
   onStartCapture,
   onStopCapture,
+  onResetCapture,
   captureError,
   videoStream,
   onOpenPipOverlay,
   pipSupported,
+  monitorResources,
+  onChangeMonitorResources,
+  liveResources,
 }) => {
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
   const stressCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const resetTimerRef = useRef<number>(0);
   const [showStressVisual, setShowStressVisual] = useState(true);
+  const [resetNotice, setResetNotice] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (resetTimerRef.current) {
+        window.clearTimeout(resetTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleResetClick = () => {
+    onResetCapture();
+    setResetNotice(true);
+    if (resetTimerRef.current) {
+      window.clearTimeout(resetTimerRef.current);
+    }
+    resetTimerRef.current = window.setTimeout(() => setResetNotice(false), 2000);
+  };
+
+  const canReset =
+    isRecording ||
+    liveSamples.length > 0 ||
+    liveResources !== null ||
+    captureMode === 'local-agent';
 
   useEffect(() => {
     const video = previewVideoRef.current;
@@ -151,6 +190,23 @@ export const LiveCapturePanel: React.FC<LiveCapturePanelProps> = ({
                 <span>Overlay Flottante</span>
               </button>
             )}
+
+            {resetNotice && (
+              <span className="font-mono text-xs text-cyan-300" role="status">
+                Contatori azzerati
+              </span>
+            )}
+
+            <button
+              type="button"
+              onClick={handleResetClick}
+              disabled={!canReset}
+              aria-label="Azzera monitoraggio"
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-[#07090E] px-3 py-2 text-xs font-medium text-slate-200 hover:border-amber-500/50 hover:text-amber-300 disabled:opacity-40 transition-colors whitespace-nowrap"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Azzera</span>
+            </button>
 
             <button
               type="button"
@@ -340,6 +396,27 @@ export const LiveCapturePanel: React.FC<LiveCapturePanelProps> = ({
           />
         )}
 
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-800/80 bg-[#0B0F17] px-4 py-2.5">
+          <label className="inline-flex items-center gap-2.5 text-xs text-slate-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={monitorResources}
+              onChange={(e) => onChangeMonitorResources(e.target.checked)}
+              className="accent-cyan-400"
+            />
+            <span className="font-medium">
+              Monitora risorse PC (CPU, RAM, GPU): gioco vs totale sistema
+            </span>
+          </label>
+          <span className="text-[11px] text-slate-400">
+            {monitorResources
+              ? captureMode === 'local-agent'
+                ? 'Telemetria processi Windows / NVML attiva durante la sessione'
+                : 'Stima carico tab/sistema registrata nella sessione'
+              : 'Disattivato (solo metriche FPS e Frame Time)'}
+          </span>
+        </div>
+
         {captureError && (
           <div
             role="alert"
@@ -405,6 +482,10 @@ export const LiveCapturePanel: React.FC<LiveCapturePanelProps> = ({
           <TimeSeriesChart samples={liveSamples} stats={liveStats} isLive={true} />
         </div>
       </div>
+
+      {monitorResources && liveResources && liveResources.enabled !== false && (
+        <ResourceUsagePanel resources={liveResources} isLive={isRecording} />
+      )}
     </div>
   );
 };

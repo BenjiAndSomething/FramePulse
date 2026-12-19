@@ -1,5 +1,5 @@
 import React from 'react';
-import { Maximize2, Play, Square } from 'lucide-react';
+import { Maximize2, Play, RotateCcw, Square } from 'lucide-react';
 import type { FrameSample, SessionStats } from '../types/telemetry';
 
 interface CompactOverlayProps {
@@ -9,6 +9,7 @@ interface CompactOverlayProps {
   isRecording: boolean;
   liveFps: number;
   onToggleRecording: () => void;
+  onResetCapture: () => void;
   onExitCompact: () => void;
 }
 
@@ -19,6 +20,7 @@ export const CompactOverlay: React.FC<CompactOverlayProps> = ({
   isRecording,
   liveFps,
   onToggleRecording,
+  onResetCapture,
   onExitCompact,
 }) => {
   const tail = samples.slice(-90);
@@ -76,6 +78,16 @@ export const CompactOverlay: React.FC<CompactOverlayProps> = ({
                 <span>Avvia</span>
               </>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onResetCapture}
+            aria-label="Azzera monitoraggio"
+            className="inline-flex items-center gap-1.5 rounded border border-slate-700 bg-[#07090E] px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-amber-500/50 hover:text-amber-300 whitespace-nowrap"
+          >
+            <RotateCcw className="h-3 w-3" aria-hidden="true" />
+            <span>Azzera</span>
           </button>
 
           <button

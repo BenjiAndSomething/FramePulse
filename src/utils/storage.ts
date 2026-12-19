@@ -4,7 +4,9 @@ import { computeSessionStats, downsampleTimeSeries } from './metrics';
 
 const STORAGE_KEY = 'framepulse_sessions_v1';
 const ACTIVE_ID_KEY = 'framepulse_active_session_v1';
+const MONITOR_RESOURCES_KEY = 'framepulse_monitor_resources_v1';
 const MAX_STORED_SAMPLES_PER_SESSION = 12000;
+const MAX_STORED_RESOURCE_SAMPLES = 600;
 
 export function loadSessions(): GameSession[] {
   try {
@@ -18,9 +20,12 @@ export function loadSessions(): GameSession[] {
     if (!Array.isArray(parsed)) {
       return createDemoSessions();
     }
+    const demos = createDemoSessions();
+    const demoMap = new Map(demos.map((d) => [d.id, d]));
     return parsed.map((s: GameSession) => ({
       ...s,
       stats: s.stats?.totalFrames ? s.stats : computeSessionStats(s.samples || []),
+      resources: s.resources ?? demoMap.get(s.id)?.resources,
     }));
   } catch {
     return createDemoSessions();
@@ -36,6 +41,19 @@ export function saveSessions(sessions: GameSession[]): void {
         s.samples.length > MAX_STORED_SAMPLES_PER_SESSION
           ? downsampleTimeSeries(s.samples, MAX_STORED_SAMPLES_PER_SESSION)
           : s.samples,
+      resources: s.resources
+        ? {
+            ...s.resources,
+            history:
+              s.resources.history.length > MAX_STORED_RESOURCE_SAMPLES
+                ? s.resources.history.filter(
+                    (_, idx) =>
+                      idx === s.resources!.history.length - 1 ||
+                      idx % Math.ceil(s.resources!.history.length / MAX_STORED_RESOURCE_SAMPLES) === 0
+                  )
+                : s.resources.history,
+          }
+        : undefined,
     }));
     localStorage.setItem(STORAGE_KEY, JSON.stringify(compact));
   } catch {
@@ -62,6 +80,24 @@ export function saveActiveSessionId(id: string | null): void {
     } else {
       localStorage.removeItem(ACTIVE_ID_KEY);
     }
+  } catch {
+    // ignore
+  }
+}
+
+export function loadMonitorResourcesSetting(): boolean {
+  try {
+    const raw = localStorage.getItem(MONITOR_RESOURCES_KEY);
+    if (raw === null) return true;
+    return raw !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+export function saveMonitorResourcesSetting(enabled: boolean): void {
+  try {
+    localStorage.setItem(MONITOR_RESOURCES_KEY, enabled ? 'true' : 'false');
   } catch {
     // ignore
   }
